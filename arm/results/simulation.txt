@@ -1,0 +1,25 @@
+1. Equal lengths AB = BC, share of green box the fork tip can reach (%)
+   CD      150   165   180   195   210   225
+    50    87.1  95.9  99.0 100.0 100.0 100.0
+    70    93.1  97.4  99.4  99.1  98.9  98.7
+    80    94.1  97.5  98.9  98.3  98.1  97.9
+    90    94.7  97.4  98.1  97.4  97.2  96.8
+   100    95.0  97.2  97.2  96.6  96.4  95.7
+
+2. Recommended arm, with servo centres fitted
+   CD 50 elbow up   reach 100.0  servos 100.0  robot  86.9  racks  64.3  loaded  52.5  centres 56/-95/71
+   CD 50 elbow down reach 100.0  servos 100.0  robot  44.2  racks  28.8  loaded  28.8  centres -71/95/-56
+   CD 90 elbow up   reach  97.8  servos  96.0  robot  80.2  racks  71.5  loaded  53.3  centres 58/-110/75
+   CD 90 elbow down reach  97.8  servos  96.0  robot  35.9  racks  31.7  loaded  31.7  centres -75/110/-58
+
+3. If the green box sits 50 mm closer to A (x 50..300)
+   CD 50: reach 96.8 %
+   CD 90: reach 94.1 %
+
+4. Worst static torque over every reachable point, 100 g box at the tip (kg.cm)
+   B=MG996R C=MG90S: A 7.43  B 4.37  C 1.04
+   B=MG996R C=MG996R: A 8.51  B 5.18  C 1.04
+   B=DS3225 C=MG996R: A 8.61  B 5.18  C 1.04
+   stall: DS3225 21.0  MG996R 9.0  MG90S 1.8
+
+5. Fork tip error for 1 degree of slop in servo A: up to 6.1 mm
