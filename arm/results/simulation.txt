@@ -1,25 +1,23 @@
-1. Equal lengths AB = BC, share of green box the fork tip can reach (%)
-   CD      150   165   180   195   210   225
-    50    87.1  95.9  99.0 100.0 100.0 100.0
-    70    93.1  97.4  99.4  99.1  98.9  98.7
-    80    94.1  97.5  98.9  98.3  98.1  97.9
-    90    94.7  97.4  98.1  97.4  97.2  96.8
-   100    95.0  97.2  97.2  96.6  96.4  95.7
+Arm: AB 160, BC 190, CD 80, A 275 up, base front 200 mm
 
-2. Recommended arm, with servo centres fitted
-   CD 50 elbow up   reach 100.0  servos 100.0  robot  86.9  racks  64.3  loaded  52.5  centres 56/-95/71
-   CD 50 elbow down reach 100.0  servos 100.0  robot  44.2  racks  28.8  loaded  28.8  centres -71/95/-56
-   CD 90 elbow up   reach  97.8  servos  96.0  robot  80.2  racks  71.5  loaded  53.3  centres 58/-110/75
-   CD 90 elbow down reach  97.8  servos  96.0  robot  35.9  racks  31.7  loaded  31.7  centres -75/110/-58
+1. Share of the green box the fork tip can use (%), each column stricter than the last
+   elbow down reach  96.9  servos  93.9  robot  73.3  racks  62.1  loaded  62.1
+   elbow up   reach  96.9  servos  25.0  robot  22.5  racks  11.3  loaded  11.3
 
-3. If the green box sits 50 mm closer to A (x 50..300)
-   CD 50: reach 96.8 %
-   CD 90: reach 94.1 %
+2. Joint angles at the working positions (box on the fork)
+   carry                 a -129.9  b  113.9  c   16.0   servo A  65.1 B 213.9 C 116.0
+   rack level 135 mm     a  -73.0  b   80.6  c   -7.6   servo A 122.0 B 180.6 C  92.4
+   rack level 225 mm     a  -61.9  b   94.7  c  -32.9   servo A 133.1 B 194.7 C  67.1
+   rack level 315 mm     a  -39.5  b   93.6  c  -54.0   servo A 155.5 B 193.6 C  46.0
+   workbench (elbow up)  a  -14.0  b  -56.7  c   70.7   servo A 181.0 B  43.3 C 170.7
+   servo B needs 187 degrees for these jobs
 
-4. Worst static torque over every reachable point, 100 g box at the tip (kg.cm)
-   B=MG996R C=MG90S: A 7.43  B 4.37  C 1.04
-   B=MG996R C=MG996R: A 8.51  B 5.18  C 1.04
-   B=DS3225 C=MG996R: A 8.61  B 5.18  C 1.04
+3. Gap between base front and workbench that works (mm)
+   30 to 80
+
+4. Worst static torque, 100 g box at the fork tip, B=DS3225 C=MG996R (kg.cm)
+   green box, elbow down     A 8.23  B 4.96  C 0.92
+   unfold and place on bench A 8.23  B 4.92  C 0.92
    stall: DS3225 21.0  MG996R 9.0  MG90S 1.8
 
 5. Fork tip error for 1 degree of slop in servo A: up to 6.1 mm

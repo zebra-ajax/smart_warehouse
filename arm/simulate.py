@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Find segment lengths AB and BC that let the fork tip cover the green box.
+"""Check how much of the green box the arm covers, its workbench move and its torque.
 
     python simulate.py            prints the tables, writes results/*.png
-Needs numpy and matplotlib. The arm maths itself is in fork_arm.py.
+Needs matplotlib. The arm maths itself is in fork_arm.py.
 """
 import math
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
-
-from fork_arm import Arm, ArmError, collisions, inverse, servo_commands
+from fork_arm import CARRY, Arm, ArmError, collisions, inverse, place_on_bench, servo_commands, solve
 
 # Green box for the fork tip D, scaled from the diagram: starts 100 mm in front of A.
 X0, X1, Z0, Z1 = 100, 350, 15, 365
@@ -56,30 +54,7 @@ def coverage(arm, step=5, **kw):
             "loaded": share(geo | {"chassis", "floor", "rear rack", "front rack", "box against arm"})}
 
 
-def best_centre(angles, travel=180):
-    """Servo mid-travel angle that keeps the most of these joint angles in range."""
-    ang = np.asarray(angles)
-    off = lambda c: np.abs((ang - c + 180) % 360 - 180)
-    counts = {c: int((off(c) <= travel / 2).sum()) for c in range(-180, 180)}
-    top = max(counts.values())
-    good = [c for c, n in counts.items() if n == top]
-    return min(good, key=lambda c: off(c).max())
-
-
-def fit_servos(arm, step=5):
-    """Same arm with its three servo centres moved to suit the green box."""
-    ps = []
-    for x, z in points(step):
-        try:
-            ps.append(inverse(x, z, arm))
-        except ArmError:
-            pass
-    return replace(arm, **{f"servo_{j}": replace(getattr(arm, f"servo_{j}"),
-                                                 centre=float(best_centre([getattr(p, j) for p in ps])))
-                           for j in "abc"}), ps
-
-
-def holding_torque(p, arm, servo_b="MG996R", servo_c="MG90S", box=BOX):
+def holding_torque(p, arm, servo_b="DS3225", servo_c="MG996R", box=BOX):
     """Static torque (kg.cm) on servos A, B, C. Box weight taken at the fork tip (worst case)."""
     mid = lambda u, v: (u[0] + v[0]) / 2
     loads = [(LINK, mid((0, 0), p.B), "A"),
@@ -96,29 +71,37 @@ def main():
     out = Path(__file__).parent / "results"
     out.mkdir(exist_ok=True)
 
-    print("1. Equal lengths AB = BC, share of green box the fork tip can reach (%)")
-    sizes = range(150, 231, 15)
-    print("   CD   " + "".join(f"{s:6d}" for s in sizes))
-    for cd in (50, 70, 80, 90, 100):
-        print(f"   {cd:3d}  " + "".join(f"{coverage(Arm(ab=s, bc=s, cd=cd), 10)['reach']:6.1f}" for s in sizes))
-
-    print("\n2. Recommended arm, with servo centres fitted")
-    for cd in (50, 90):
-        for elbow, name in ((-1, "elbow up"), (1, "elbow down")):
-            arm, ps = fit_servos(Arm(cd=cd, elbow=elbow))
-            print(f"   CD {cd} {name:10s} " + "  ".join(f"{k} {v:5.1f}" for k, v in coverage(arm).items())
-                  + "  centres " + "/".join(f"{getattr(arm, 'servo_' + j).centre:.0f}" for j in "abc"))
-
-    print("\n3. If the green box sits 50 mm closer to A (x 50..300)")
-    for cd in (50, 90):
-        print(f"   CD {cd}: reach {coverage(Arm(cd=cd), x0=50, x1=300)['reach']:.1f} %")
-
-    print("\n4. Worst static torque over every reachable point, 100 g box at the tip (kg.cm)")
     arm = Arm()
+    print(f"Arm: AB {arm.ab:.0f}, BC {arm.bc:.0f}, CD {arm.cd:.0f}, A {arm.a_height:.0f} up, base front {arm.chassis_front:.0f} mm")
+
+    print("\n1. Share of the green box the fork tip can use (%), each column stricter than the last")
+    for elbow, name in ((1, "down"), (-1, "up")):
+        print(f"   elbow {name:5s}" + "  ".join(f"{k} {v:5.1f}" for k, v in coverage(replace(arm, elbow=elbow)).items()))
+
+    print("\n2. Joint angles at the working positions (box on the fork)")
+    unfold, lower = place_on_bench(arm)
+    jobs = [("carry", CARRY)] + [(f"rack level {h} mm", (315, h + arm.box_under)) for h in (135, 225, 315)]
+    rows = [(n, *solve(*q, arm, loaded=True)) for n, q in jobs] + [("workbench (elbow up)", *lower[-1])]
+    for n, p, c in rows:
+        print(f"   {n:21s} a {p.a:6.1f}  b {p.b:6.1f}  c {p.c:6.1f}   servo " + " ".join(f"{k} {c[k][0]:5.1f}" for k in "ABC"))
+    bs = [p.b for p, _ in unfold + lower] + [p.b for _, p, _ in rows]
+    print(f"   servo B needs {max(bs) - min(bs):.0f} degrees for these jobs")
+
+    print("\n3. Gap between base front and workbench that works (mm)")
+    good = []
+    for gap in range(15, 121, 5):
+        try:
+            place_on_bench(arm, gap=gap)
+            good.append(gap)
+        except ArmError:
+            pass
+    print(f"   {min(good)} to {max(good)}")
+
+    print("\n4. Worst static torque, 100 g box at the fork tip, B=DS3225 C=MG996R (kg.cm)")
     ps = [p for x, z in points() for p in [classify(x, z, arm)[0]] if p]
-    for b, c in (("MG996R", "MG90S"), ("MG996R", "MG996R"), ("DS3225", "MG996R")):
-        ts = [holding_torque(p, arm, b, c) for p in ps]
-        print(f"   B={b} C={c}: " + "  ".join(f"{j} {max(t[j] for t in ts):.2f}" for j in "ABC"))
+    for name, group in (("green box, elbow down", ps), ("unfold and place on bench", [p for p, _ in unfold + lower])):
+        ts = [holding_torque(p, arm) for p in group]
+        print(f"   {name:26s}" + "  ".join(f"{j} {max(t[j] for t in ts):.2f}" for j in "ABC"))
     print("   stall: " + "  ".join(f"{n} {s[1]}" for n, s in SERVOS.items()))
 
     print("\n5. Fork tip error for 1 degree of slop in servo A: "
@@ -131,18 +114,6 @@ def plots(out, arm):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
-
-    L = np.arange(140, 251, 5)
-    fig, axs = plt.subplots(1, 2, figsize=(11, 4.8), constrained_layout=True)
-    for ax, cd in zip(axs, (50, 90)):
-        g = [[coverage(Arm(ab=a, bc=b, cd=cd), 25)["reach"] for a in L] for b in L]
-        m = ax.pcolormesh(L, L, g, cmap="Blues", vmin=60, vmax=100)
-        ax.plot(arm.ab, arm.bc, "o", ms=10, mfc="none", mec="#d1242f", mew=2.5)
-        ax.annotate("195 / 195", (arm.ab, arm.bc), xytext=(8, 8), textcoords="offset points",
-                    color="#d1242f", weight="bold")
-        ax.set(xlabel="AB (mm)", ylabel="BC (mm)", title=f"Fork CD = {cd} mm", aspect="equal")
-    fig.colorbar(m, ax=axs, label="Green box reached (%)")
-    fig.savefig(out / "length_sweep.png", dpi=150)
 
     fig, ax = plt.subplots(figsize=(8, 7.2), constrained_layout=True)
     look = (("clear, also with a box on the fork", "#8fd19e"), ("clear without a box; loaded, the box meets link BC", "#f5d76e"),
@@ -164,14 +135,14 @@ def plots(out, arm):
               Rectangle((-37, 66), 20, 340, fc="#55555533", ec="k"),
               Rectangle((X0, Z0), X1 - X0, Z1 - Z0, fc="none", ec="#1a9c3e", lw=2)):
         ax.add_patch(r)
-    for x, z in ((325, 231), (150, 340), (327, 32)):
+    for x, z in ((315, 237), (315, 327), CARRY):
         p = inverse(x, z, arm)
         ax.plot(*zip((0, arm.a_height), p.B, p.C, p.D), "-o", color="#d1242f", lw=2.5, ms=7)
-    for n, q in zip("BCD", (inverse(325, 231, arm).B, inverse(325, 231, arm).C, inverse(325, 231, arm).D)):
+    for n, q in zip("BCD", (inverse(315, 237, arm).B, inverse(315, 237, arm).C, inverse(315, 237, arm).D)):
         ax.annotate(n, q, xytext=(6, 8), textcoords="offset points", weight="bold", color="#8c1119")
     ax.annotate("A", (0, arm.a_height), xytext=(-16, -16), textcoords="offset points", weight="bold", color="#8c1119")
     ax.set(aspect="equal", xlim=(-280, 385), ylim=(0, 470), xlabel="x from servo A (mm)", ylabel="height (mm)",
-           title="Where the fork tip can go: AB = BC = 195, CD = 90, elbow up")
+           title=f"Where the fork tip can go: AB {arm.ab:.0f}, BC {arm.bc:.0f}, CD {arm.cd:.0f}, elbow down")
     ax.legend(loc="upper center", bbox_to_anchor=(.5, -.1), ncol=2, frameon=False, fontsize=9)
     fig.savefig(out / "coverage.png", dpi=150)
 

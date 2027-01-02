@@ -1,50 +1,57 @@
 # 3-servo fork arm
 
-Segment lengths and servo angles for the arm that replaces the lift: servo A fixed on the mast,
-servo B at the elbow, servo C keeping the fork CD level.
+Servo angles for the arm that replaces the lift: servo A fixed on the mast, servo B at the
+elbow, servo C keeping the fork CD level.
 
-**Result: AB = BC = 195 mm, elbow up, fork CD about 90 mm.**
+**Design: AB 160, BC 190, CD 80 mm, servo A 275 mm up, base front 200 mm ahead of A.
+The elbow stays down for everything except the workbench, where it bends up.
+B is a 270 degree servo.**
 
 | File | What it does |
 |---|---|
-| `fork_arm.py` | Gives the servo angles and pulse widths for any fork tip position. Standard library only |
-| `simulate.py` | The length sweep, coverage map and torque check (needs numpy, matplotlib) |
+| `fork_arm.py` | Servo angles and pulse widths for any fork tip position, and the workbench move. Standard library only |
+| `simulate.py` | Coverage, working positions and torque (needs matplotlib) |
 | `tests/` | `python -m pytest` from this folder |
-| `results/` | Plots written by `simulate.py` |
+| `results/` | Output of `simulate.py` |
 
 ```
-python fork_arm.py 320 237                     # one position
-python fork_arm.py 320 237 --from 220 237      # straight-line move, 5 mm steps
-python fork_arm.py 320 237 --loaded            # also check the box against the arm
+python fork_arm.py 315 237                     # one position, elbow down
+python fork_arm.py 160 245 --from 315 245 --loaded   # straight-line move with a box
+python fork_arm.py --bench                     # carry pose to a box set down on the workbench
 ```
 ```python
-from fork_arm import solve
-pose, servo = solve(320, 237)
-servo["A"]      # (degrees, pulse width in microseconds)
+from fork_arm import solve, place_on_bench
+pose, servo = solve(315, 237)
+servo["A"]                          # (degrees, pulse width in microseconds)
+unfold, lower = place_on_bench()    # drive forward between the two
 ```
 
 ## Coordinates and assumptions
 `x` is forward from servo A's shaft, `z` is up from the floor, in mm. Every number is a field of
-`Arm` at the top of `fork_arm.py`.
+`Arm` in `fork_arm.py`.
 
-- A is 250 mm up, 150 mm from the rear rack and 250 mm from the front rack.
-- The green box applies to the fork tip D. It runs x = 100 to 350 and z = 15 to 365, scaled from the diagram.
-- The base is 66 mm high and ends 215 mm in front of A, also scaled from the diagram. **Measure the real one.**
-- The links run beside the mast and BC runs in its own plane beside AB, so it can fold past AB.
-- Link (35 g) and fork (30 g) masses are estimates. Weigh the printed parts and edit `simulate.py`.
+- A is 150 mm from the rear rack and 250 mm from the front rack.
+- The green box applies to the fork tip D: x = 100 to 350, z = 15 to 365, scaled from the sketch.
+- The base is 66 mm high, scaled from the sketch. **Measure the real one**, with the electronics on it.
+- The fork slides in 12 mm above the surface the box stands on.
+- The links run beside the mast and BC runs in its own plane beside AB.
+- Link (35 g) and fork (30 g) masses are estimates.
 
-## Why these lengths
-- With a 50 mm fork (as drawn), the far bottom corner needs AB + BC of at least 381 mm.
-  195 + 195 = 390 reaches 100% of the box and never fully straightens.
-- A 50 mm fork can't carry the box: it is 100 mm deep and starts 10 mm inside the rack, and joint C
-  (24 mm across here) has to stay outside, so the tip gets only 28 mm under. At 90 mm it gets 68 mm under.
-- At 90 mm the same lengths reach 98% (96% with 180 degree servos). The missing pocket is right in front of A, where C would fold onto A.
-- Elbow down (as drawn) puts the elbow into the robot base for much of the box. Elbow up avoids that.
+## Working positions
+1. **Pick from a rack:** elbow down. Drive so the box is in front, fork in 12 mm above the level, lift 8 mm,
+   pull back to x = 160, lower to the carry position (160, 100).
+2. **Place on the workbench:** stop about 250 mm back, unfold (the arm straightens and goes elbow up),
+   drive forward until the base is 30 to 80 mm from the bench, lower straight down.
+
+The elbow never changes by itself: `solve` and `line` stay elbow down unless given `elbow=-1`.
 
 ## Limits
-- With the base ending 215 mm ahead of A, the fork can't get down to the floor. End it at 200 mm or less,
-  or notch it where the arm passes.
-- When the box is pulled in low and close, it meets link BC if they share a plane (`--loaded`).
-  Lift it above about 250 mm before pulling it in, or mount BC beside the box.
-- 1 degree of slop in servo A moves the fork tip up to 6 mm.
-- Torque figures are static. Move slowly, and calibrate each `Servo.centre` on the built arm.
+- Elbow down, the fork tip can't go below about 80 mm because joint C would hit the base.
+  Floor-level placement needs elbow up too (x = 311 to 318 at z = 32).
+- With CD 80 the fork tip gets only 55 mm under the 100 mm deep box, 5 mm past its middle, so the box is easy
+  to tip. CD 90 gives 65 mm, and the rack and workbench moves stay clear with the carry point at x = 170.
+- Carry to workbench swings B through 187 degrees, so a 180 degree servo can't do it. Use a positional
+  270 degree servo; most "360 degree" hobby servos are continuous rotation and can't hold an angle.
+- Servo centres (A -60, B 35, C -10 degrees of joint angle at 1500 us) must be set when the horns are fitted.
+- The planner knows the base, racks, floor, bench and field wall, not boxes already on the bench.
+- Torque figures are static. Test without a box first, and slowly.
